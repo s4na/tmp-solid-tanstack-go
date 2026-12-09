@@ -1,29 +1,313 @@
-import { createSignal, For, Show } from 'solid-js'
-import { render } from '@solidjs/web'
-import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/solid-query'
-import { createRootRoute, createRoute, createRouter, Link, Outlet, RouterProvider } from '@tanstack/solid-router'
-import './style.css'
+import { createSignal, For, Show } from "solid-js";
+import { render } from "@solidjs/web";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/solid-query";
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Link,
+  Outlet,
+  RouterProvider,
+  useNavigate,
+} from "@tanstack/solid-router";
+import "./style.css";
 
-type Task = { id: number; title: string; completed: boolean }
+type Post = {
+  id: number;
+  title: string;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+};
+type PostInput = { title: string; body: string };
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } })
-  if (!res.ok) throw new Error((await res.text()).trim() || '通信に失敗しました')
-  return res.json() as Promise<T>
+  const res = await fetch(path, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...init?.headers },
+  });
+  if (!res.ok)
+    throw new Error((await res.text()).trim() || "通信に失敗しました");
+  return res.status === 204 ? (undefined as T) : (res.json() as Promise<T>);
 }
-const client = new QueryClient()
-function Layout() { return <main><header><Link to="/" class="brand">TASKS <span> / solid × tanstack × go</span></Link></header><Outlet /></main> }
-function Tasks() {
-  const [title, setTitle] = createSignal('')
-  const queryClient = useQueryClient()
-  const tasks = useQuery(() => ({ queryKey: ['tasks'], queryFn: () => request<Task[]>('/api/tasks') }))
-  const create = useMutation(() => ({ mutationFn: (value: string) => request<Task>('/api/tasks', { method: 'POST', body: JSON.stringify({ title: value }) }), onSuccess: () => { setTitle(''); void queryClient.invalidateQueries({ queryKey: ['tasks'] }) } }))
-  const toggle = useMutation(() => ({ mutationFn: (task: Task) => request<Task>(`/api/tasks/${task.id}`, { method: 'PATCH', body: JSON.stringify({ completed: !task.completed }) }), onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['tasks'] }) } }))
-  return <section><div class="eyebrow">YOUR WORKSPACE</div><h1>小さな一歩を、<br/>ここから。</h1><p class="subtitle">やることを書き出して、ひとつずつ進めましょう。</p><form onSubmit={e => { e.preventDefault(); const value = title().trim(); if (value) create.mutate(value) }}><label class="sr-only" for="task-title">新しいタスク</label><input id="task-title" value={title()} onInput={e => setTitle(e.currentTarget.value)} placeholder="新しいタスクを入力" maxlength="200"/><button disabled={create.isPending || !title().trim()}>追加 <span>↗</span></button></form><Show when={create.isError}><p class="error">{create.error?.message}</p></Show><div class="list-heading"><h2>タスク一覧</h2><span>{tasks.data?.length ?? 0} TASKS</span></div><Show when={tasks.isPending}><p>読み込み中…</p></Show><Show when={tasks.isError}><p class="error">{tasks.error?.message}</p></Show><Show when={toggle.isError}><p class="error">{toggle.error?.message}</p></Show><Show when={tasks.data?.length === 0}><p class="empty">まだタスクはありません。最初のひとつを追加しましょう。</p></Show><ul><For each={tasks.data}>{task => <li><label class="check"><input type="checkbox" checked={task.completed} disabled={toggle.isPending} onChange={e => { e.currentTarget.checked = task.completed; toggle.mutate(task) }}/><span class="sr-only">{task.title} を完了にする</span></label><Link to="/tasks/$id" params={{ id: String(task.id) }} class={task.completed ? 'done' : ''}>{task.title}</Link><span class="arrow">↗</span></li>}</For></ul></section>
+const client = new QueryClient();
+const formatDate = (date: string) =>
+  new Intl.DateTimeFormat("ja-JP", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(date));
+function Layout() {
+  return (
+    <main>
+      <header>
+        <Link to="/posts" class="brand">
+          NOTE<span> / a small blog</span>
+        </Link>
+        <Link to="/posts/new" class="header-link">
+          記事を書く <span>↗</span>
+        </Link>
+      </header>
+      <Outlet />
+      <footer>
+        NOTE <span>— thoughts, collected.</span>
+      </footer>
+    </main>
+  );
 }
-function Detail() { const params = detailRoute.useParams(); const task = useQuery(() => ({ queryKey: ['tasks', params().id], queryFn: () => request<Task>(`/api/tasks/${params().id}`) })); return <section><Link to="/" class="back">← タスク一覧へ</Link><div class="eyebrow">TASK DETAIL</div><Show when={task.isPending}><p>読み込み中…</p></Show><Show when={task.isError}><p class="error">{task.error?.message}</p></Show><Show when={task.data}>{item => <><h1>{item().title}</h1><p class="status">{item().completed ? '● 完了' : '○ 未完了'}</p></>}</Show></section> }
-const rootRoute = createRootRoute({ component: Layout })
-const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', component: Tasks })
-const detailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/tasks/$id', component: Detail })
-const router = createRouter({ routeTree: rootRoute.addChildren([indexRoute, detailRoute]) })
-declare module '@tanstack/solid-router' { interface Register { router: typeof router } }
-render(() => <QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>, document.getElementById('root')!)
+function Posts() {
+  const posts = useQuery(() => ({
+    queryKey: ["posts"],
+    queryFn: () => request<Post[]>("/api/posts"),
+  }));
+  return (
+    <section>
+      <div class="eyebrow">A PLACE FOR IDEAS</div>
+      <div class="hero">
+        <div>
+          <h1>
+            思いついたことを、
+            <br />
+            ことばに。
+          </h1>
+          <p class="subtitle">日々の発見や、あとで読み返したいことをここに。</p>
+        </div>
+        <span class="hero-mark">✳</span>
+      </div>
+      <div class="list-heading">
+        <h2>記事一覧</h2>
+        <span>{posts.data?.length ?? 0} STORIES</span>
+      </div>
+      <Show when={posts.isPending}>
+        <p>読み込み中…</p>
+      </Show>
+      <Show when={posts.isError}>
+        <p class="error">{posts.error?.message}</p>
+      </Show>
+      <Show when={posts.data?.length === 0}>
+        <div class="empty">
+          <p>まだ記事はありません。</p>
+          <Link to="/posts/new">最初の記事を書く ↗</Link>
+        </div>
+      </Show>
+      <div class="posts">
+        <For each={posts.data}>
+          {(post) => (
+            <article>
+              <div class="post-meta">
+                {formatDate(post.createdAt)} <span>·</span> STORY{" "}
+                {String(post.id).padStart(2, "0")}
+              </div>
+              <Link
+                to="/posts/$id"
+                params={{ id: String(post.id) }}
+                class="post-title"
+              >
+                {post.title} <span>↗</span>
+              </Link>
+              <p>{post.body}</p>
+            </article>
+          )}
+        </For>
+      </div>
+    </section>
+  );
+}
+function Detail() {
+  const params = detailRoute.useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const post = useQuery(() => ({
+    queryKey: ["posts", params().id],
+    queryFn: () => request<Post>(`/api/posts/${params().id}`),
+  }));
+  const remove = useMutation(() => ({
+    mutationFn: (id: string) =>
+      request<void>(`/api/posts/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["posts"] });
+      void navigate({ to: "/posts" });
+    },
+  }));
+  return (
+    <section>
+      <Link to="/posts" class="back">
+        ← 記事一覧へ
+      </Link>
+      <Show when={post.isPending}>
+        <p>読み込み中…</p>
+      </Show>
+      <Show when={post.isError}>
+        <p class="error">{post.error?.message}</p>
+      </Show>
+      <Show when={post.data}>
+        {(item) => (
+          <>
+            <div class="eyebrow">
+              {formatDate(item().createdAt)} / STORY{" "}
+              {String(item().id).padStart(2, "0")}
+            </div>
+            <h1 class="detail-title">{item().title}</h1>
+            <div class="detail-actions">
+              <Link to="/posts/$id/edit" params={{ id: String(item().id) }}>
+                編集する ↗
+              </Link>
+              <button
+                class="delete"
+                disabled={remove.isPending}
+                onClick={() => {
+                  if (window.confirm("この記事を削除しますか？"))
+                    remove.mutate(String(item().id));
+                }}
+              >
+                削除する
+              </button>
+            </div>
+            <Show when={remove.isError}>
+              <p class="error">{remove.error?.message}</p>
+            </Show>
+            <div class="article-body">{item().body}</div>
+          </>
+        )}
+      </Show>
+    </section>
+  );
+}
+function Editor(props: { post?: Post }) {
+  const [title, setTitle] = createSignal(() => props.post?.title ?? "");
+  const [body, setBody] = createSignal(() => props.post?.body ?? "");
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const save = useMutation(() => ({
+    mutationFn: (value: PostInput) =>
+      request<Post>(props.post ? `/api/posts/${props.post.id}` : "/api/posts", {
+        method: props.post ? "PUT" : "POST",
+        body: JSON.stringify(value),
+      }),
+    onSuccess: (post) => {
+      void queryClient.invalidateQueries({ queryKey: ["posts"] });
+      void navigate({ to: "/posts/$id", params: { id: String(post.id) } });
+    },
+  }));
+  return (
+    <section>
+      <Link to="/posts" class="back">
+        ← 記事一覧へ
+      </Link>
+      <div class="eyebrow">
+        {props.post ? "EDIT YOUR STORY" : "WRITE YOUR STORY"}
+      </div>
+      <h1>{props.post ? "記事を編集" : "新しい記事"}</h1>
+      <p class="subtitle">あなたのことばで、自由に書いてみましょう。</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const value = { title: title().trim(), body: body().trim() };
+          if (value.title && value.body) save.mutate(value);
+        }}
+      >
+        <label for="title">タイトル</label>
+        <input
+          id="title"
+          value={title()}
+          onInput={(e) => setTitle(e.currentTarget.value)}
+          placeholder="記事のタイトル"
+          maxlength="200"
+          required
+        />
+        <label for="body">本文</label>
+        <textarea
+          id="body"
+          value={body()}
+          onInput={(e) => setBody(e.currentTarget.value)}
+          placeholder="ここに本文を書きます"
+          rows="12"
+          required
+        />
+        <Show when={save.isError}>
+          <p class="error">{save.error?.message}</p>
+        </Show>
+        <button
+          class="primary"
+          disabled={save.isPending || !title().trim() || !body().trim()}
+        >
+          {save.isPending ? "保存中…" : "保存する ↗"}
+        </button>
+      </form>
+    </section>
+  );
+}
+function NewPost() {
+  return <Editor />;
+}
+function EditPost() {
+  const params = editRoute.useParams();
+  const post = useQuery(() => ({
+    queryKey: ["posts", params().id],
+    queryFn: () => request<Post>(`/api/posts/${params().id}`),
+  }));
+  return (
+    <>
+      <Show when={post.isPending}>
+        <section>読み込み中…</section>
+      </Show>
+      <Show when={post.isError}>
+        <section class="error">{post.error?.message}</section>
+      </Show>
+      <Show when={post.data}>{(item) => <Editor post={item()} />}</Show>
+    </>
+  );
+}
+const rootRoute = createRootRoute({ component: Layout });
+const indexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/",
+  component: Posts,
+});
+const postsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/posts",
+  component: Posts,
+});
+const newRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/posts/new",
+  component: NewPost,
+});
+const detailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/posts/$id",
+  component: Detail,
+});
+const editRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/posts/$id/edit",
+  component: EditPost,
+});
+const router = createRouter({
+  routeTree: rootRoute.addChildren([
+    indexRoute,
+    postsRoute,
+    newRoute,
+    detailRoute,
+    editRoute,
+  ]),
+});
+declare module "@tanstack/solid-router" {
+  interface Register {
+    router: typeof router;
+  }
+}
+render(
+  () => (
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  ),
+  document.getElementById("root")!,
+);

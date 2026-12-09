@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          minimum_release_age: 7d
+      - name: Go format
+        run: |
+          test -z "$(gofmt -l backend)" || { gofmt -l backend; exit 1; }
+      - name: Go vet and tests
+        working-directory: backend
+        run: |
+          go vet ./...
+          go test ./...
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Frontend lint, format and build
+        working-directory: frontend
+        run: |
+          npm run lint
+          npm run format:check
+          npm run build

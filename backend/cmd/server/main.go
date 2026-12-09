@@ -11,136 +11,169 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
 
-type task struct {
+type post struct {
 	ID        int64  `json:"id"`
 	Title     string `json:"title"`
-	Completed bool   `json:"completed"`
+	Body      string `json:"body"`
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
 }
 type server struct{ db *sql.DB }
+type postInput struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+}
 
+func respond(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+func input(w http.ResponseWriter, r *http.Request) (postInput, bool) {
+	var value postInput
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	if d.Decode(&value) != nil {
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
+		return value, false
+	}
+	var extra any
+	if d.Decode(&extra) != io.EOF {
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
+		return value, false
+	}
+	value.Title = strings.TrimSpace(value.Title)
+	value.Body = strings.TrimSpace(value.Body)
+	if len([]rune(value.Title)) == 0 || len([]rune(value.Title)) > 200 || value.Body == "" {
+		http.Error(w, "title must be 1 to 200 characters and body is required", http.StatusBadRequest)
+		return value, false
+	}
+	return value, true
+}
+func id(r *http.Request) (int64, error) {
+	v, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || v < 1 {
+		return 0, fmt.Errorf("invalid id")
+	}
+	return v, nil
+}
 func (s *server) list(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.db.QueryContext(r.Context(), `SELECT id, title, completed FROM tasks ORDER BY id DESC`)
+	rows, err := s.db.QueryContext(r.Context(), `SELECT id,title,body,created_at,updated_at FROM posts ORDER BY id DESC`)
 	if err != nil {
 		http.Error(w, "database error", 500)
 		return
 	}
 	defer rows.Close()
-	tasks := []task{}
+	result := []post{}
 	for rows.Next() {
-		var t task
-		if err := rows.Scan(&t.ID, &t.Title, &t.Completed); err != nil {
+		var p post
+		if rows.Scan(&p.ID, &p.Title, &p.Body, &p.CreatedAt, &p.UpdatedAt) != nil {
 			http.Error(w, "database error", 500)
 			return
 		}
-		tasks = append(tasks, t)
+		result = append(result, p)
 	}
 	if rows.Err() != nil {
 		http.Error(w, "database error", 500)
 		return
 	}
-	respond(w, 200, tasks)
+	respond(w, 200, result)
 }
 func (s *server) get(w http.ResponseWriter, r *http.Request) {
-	t, err := s.find(r)
+	n, err := id(r)
+	if err != nil {
+		http.Error(w, "invalid id", 400)
+		return
+	}
+	var p post
+	err = s.db.QueryRowContext(r.Context(), `SELECT id,title,body,created_at,updated_at FROM posts WHERE id=?`, n).Scan(&p.ID, &p.Title, &p.Body, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		http.Error(w, "task not found", 404)
+		http.Error(w, "post not found", 404)
 		return
 	}
 	if err != nil {
-		http.Error(w, "invalid task or database error", 400)
+		http.Error(w, "database error", 500)
 		return
 	}
-	respond(w, 200, t)
-}
-func (s *server) find(r *http.Request) (task, error) {
-	var t task
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id < 1 {
-		return t, fmt.Errorf("invalid id")
-	}
-	err = s.db.QueryRowContext(r.Context(), `SELECT id,title,completed FROM tasks WHERE id=?`, id).Scan(&t.ID, &t.Title, &t.Completed)
-	return t, err
-}
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 4096)
-	d := json.NewDecoder(r.Body)
-	d.DisallowUnknownFields()
-	if err := d.Decode(v); err != nil {
-		http.Error(w, "invalid JSON", 400)
-		return false
-	}
-	var extra any
-	if d.Decode(&extra) != io.EOF {
-		http.Error(w, "invalid JSON", 400)
-		return false
-	}
-	return true
+	respond(w, 200, p)
 }
 func (s *server) create(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Title string `json:"title"`
-	}
-	if !decode(w, r, &in) {
+	v, ok := input(w, r)
+	if !ok {
 		return
 	}
-	in.Title = strings.TrimSpace(in.Title)
-	if in.Title == "" || len([]rune(in.Title)) > 200 {
-		http.Error(w, "title must contain 1 to 200 characters", 400)
-		return
-	}
-	result, err := s.db.ExecContext(r.Context(), `INSERT INTO tasks(title,completed) VALUES (?,0)`, in.Title)
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	result, err := s.db.ExecContext(r.Context(), `INSERT INTO posts(title,body,created_at,updated_at) VALUES(?,?,?,?)`, v.Title, v.Body, now, now)
 	if err != nil {
 		http.Error(w, "database error", 500)
 		return
 	}
-	id, err := result.LastInsertId()
+	n, err := result.LastInsertId()
 	if err != nil {
 		http.Error(w, "database error", 500)
 		return
 	}
-	respond(w, 201, task{ID: id, Title: in.Title})
+	respond(w, 201, post{ID: n, Title: v.Title, Body: v.Body, CreatedAt: now, UpdatedAt: now})
 }
 func (s *server) update(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Completed *bool `json:"completed"`
-	}
-	if !decode(w, r, &in) {
-		return
-	}
-	if in.Completed == nil {
-		http.Error(w, "completed is required", 400)
-		return
-	}
-	t, err := s.find(r)
-	if errors.Is(err, sql.ErrNoRows) {
-		http.Error(w, "task not found", 404)
-		return
-	}
+	n, err := id(r)
 	if err != nil {
-		http.Error(w, "invalid task or database error", 400)
+		http.Error(w, "invalid id", 400)
 		return
 	}
-	_, err = s.db.ExecContext(r.Context(), `UPDATE tasks SET completed=? WHERE id=?`, *in.Completed, t.ID)
+	v, ok := input(w, r)
+	if !ok {
+		return
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	result, err := s.db.ExecContext(r.Context(), `UPDATE posts SET title=?,body=?,updated_at=? WHERE id=?`, v.Title, v.Body, now, n)
 	if err != nil {
 		http.Error(w, "database error", 500)
 		return
 	}
-	t.Completed = *in.Completed
-	respond(w, 200, t)
+	count, err := result.RowsAffected()
+	if err != nil {
+		http.Error(w, "database error", 500)
+		return
+	}
+	if count == 0 {
+		http.Error(w, "post not found", 404)
+		return
+	}
+	s.get(w, r)
 }
-func respond(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+func (s *server) delete(w http.ResponseWriter, r *http.Request) {
+	n, err := id(r)
+	if err != nil {
+		http.Error(w, "invalid id", 400)
+		return
+	}
+	result, err := s.db.ExecContext(r.Context(), `DELETE FROM posts WHERE id=?`, n)
+	if err != nil {
+		http.Error(w, "database error", 500)
+		return
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		http.Error(w, "database error", 500)
+		return
+	}
+	if count == 0 {
+		http.Error(w, "post not found", 404)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 func main() {
-	path := os.Getenv("TASK_DB_PATH")
+	path := os.Getenv("BLOG_DB_PATH")
 	if path == "" {
-		path = "tasks.db"
+		path = "blog.db"
 	}
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
@@ -148,15 +181,16 @@ func main() {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	if _, err = db.Exec(`CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, completed INTEGER NOT NULL DEFAULT 0)`); err != nil {
+	if _, err = db.Exec(`CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`); err != nil {
 		log.Fatal(err)
 	}
 	s := &server{db}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/tasks", s.list)
-	mux.HandleFunc("POST /api/tasks", s.create)
-	mux.HandleFunc("GET /api/tasks/{id}", s.get)
-	mux.HandleFunc("PATCH /api/tasks/{id}", s.update)
+	mux.HandleFunc("GET /api/posts", s.list)
+	mux.HandleFunc("POST /api/posts", s.create)
+	mux.HandleFunc("GET /api/posts/{id}", s.get)
+	mux.HandleFunc("PUT /api/posts/{id}", s.update)
+	mux.HandleFunc("DELETE /api/posts/{id}", s.delete)
 	addr := os.Getenv("ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8080"
