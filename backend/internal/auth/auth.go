@@ -1,4 +1,4 @@
-package main
+package auth
 
 import (
 	"crypto/rand"
@@ -18,7 +18,7 @@ import (
 const sessionCookie = "blog_session"
 const sessionDuration = 12 * time.Hour
 
-type auth struct {
+type Manager struct {
 	mu           sync.Mutex
 	idHash       [32]byte
 	passwordHash [32]byte
@@ -28,10 +28,10 @@ type auth struct {
 	attempts     map[string][]time.Time
 }
 
-func newAuth(id, password string, secure bool) *auth {
-	return &auth{idHash: sha256.Sum256([]byte(id)), passwordHash: sha256.Sum256([]byte(password)), enabled: id != "" && password != "", secure: secure, sessions: make(map[string]time.Time), attempts: make(map[string][]time.Time)}
+func New(id, password string, secure bool) *Manager {
+	return &Manager{idHash: sha256.Sum256([]byte(id)), passwordHash: sha256.Sum256([]byte(password)), enabled: id != "" && password != "", secure: secure, sessions: make(map[string]time.Time), attempts: make(map[string][]time.Time)}
 }
-func (a *auth) authorized(r *http.Request) bool {
+func (a *Manager) authorized(r *http.Request) bool {
 	cookie, err := r.Cookie(sessionCookie)
 	if err != nil {
 		return false
@@ -58,7 +58,7 @@ func jsonRequest(w http.ResponseWriter, r *http.Request) bool {
 	}
 	return true
 }
-func (a *auth) login(w http.ResponseWriter, r *http.Request) {
+func (a *Manager) Login(w http.ResponseWriter, r *http.Request) {
 	if !jsonRequest(w, r) {
 		return
 	}
@@ -131,11 +131,16 @@ func (a *auth) login(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: value, Path: "/", HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteStrictMode, MaxAge: int(sessionDuration.Seconds())})
 	respond(w, 200, map[string]bool{"authenticated": true})
 }
-func (a *auth) status(w http.ResponseWriter, r *http.Request) {
+func respond(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+func (a *Manager) Status(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	respond(w, 200, map[string]bool{"authenticated": a.authorized(r)})
 }
-func (a *auth) logout(w http.ResponseWriter, r *http.Request) {
+func (a *Manager) Logout(w http.ResponseWriter, r *http.Request) {
 	if !jsonRequest(w, r) {
 		return
 	}
@@ -148,7 +153,7 @@ func (a *auth) logout(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteStrictMode, MaxAge: -1})
 	w.WriteHeader(http.StatusNoContent)
 }
-func (a *auth) require(next http.HandlerFunc) http.HandlerFunc {
+func (a *Manager) Require(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !jsonRequest(w, r) {
 			return

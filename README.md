@@ -43,4 +43,4 @@ mise exec -- safe-chain npm run build
 
 ## 設計方針
 
-今後の構成については [データベース](docs/database.md) と [認証](docs/authentication.md) を参照してください。これらは将来の設計方針で、現在の実装とは異なります。
+現在のコードの配置は [コードの構成](docs/architecture.md) を参照してください。今後の構成については [データベース](docs/database.md) と [認証](docs/authentication.md) を参照してください。これらは将来の設計方針で、現在の実装とは異なります。

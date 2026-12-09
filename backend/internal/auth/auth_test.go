@@ -1,4 +1,4 @@
-package main
+package auth
 
 import (
 	"net/http"
@@ -8,7 +8,7 @@ import (
 )
 
 func TestAdminAuthentication(t *testing.T) {
-	a := newAuth("admin", "test-password", true)
+	a := New("admin", "test-password", true)
 	call := func(method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -19,13 +19,13 @@ func TestAdminAuthentication(t *testing.T) {
 		w := httptest.NewRecorder()
 		switch path {
 		case "/login":
-			a.login(w, r)
+			a.Login(w, r)
 		case "/logout":
-			a.logout(w, r)
+			a.Logout(w, r)
 		case "/session":
-			a.status(w, r)
+			a.Status(w, r)
 		case "/protected":
-			a.require(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })(w, r)
+			a.Require(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })(w, r)
 		}
 		return w
 	}
@@ -60,26 +60,26 @@ func TestAdminAuthentication(t *testing.T) {
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Sec-Fetch-Site", "cross-site")
 	w := httptest.NewRecorder()
-	a.require(func(http.ResponseWriter, *http.Request) { t.Fatal("cross-site request reached handler") })(w, r)
+	a.Require(func(http.ResponseWriter, *http.Request) { t.Fatal("cross-site request reached handler") })(w, r)
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("cross-site: %d", w.Code)
 	}
-	empty := newAuth("", "", false)
+	empty := New("", "", false)
 	w = httptest.NewRecorder()
 	r = httptest.NewRequest("POST", "/login", strings.NewReader(`{"id":"","password":""}`))
 	r.Header.Set("Content-Type", "application/json")
-	empty.login(w, r)
+	empty.Login(w, r)
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("unconfigured login: %d", w.Code)
 	}
 }
 func TestLoginRateLimit(t *testing.T) {
-	a := newAuth("admin", "password", false)
+	a := New("admin", "password", false)
 	for i := 0; i < 11; i++ {
 		r := httptest.NewRequest("POST", "/login", strings.NewReader(`{"id":"bad","password":"bad"}`))
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		a.login(w, r)
+		a.Login(w, r)
 		expected := http.StatusUnauthorized
 		if i == 10 {
 			expected = http.StatusTooManyRequests
@@ -92,7 +92,7 @@ func TestLoginRateLimit(t *testing.T) {
 	r.RemoteAddr = "192.0.2.99:1234"
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-	a.login(w, r)
+	a.Login(w, r)
 	if w.Code != http.StatusOK {
 		t.Fatalf("other client login: %d", w.Code)
 	}

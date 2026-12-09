@@ -1,4 +1,4 @@
-package main
+package posts
 
 import (
 	"database/sql"
@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	_ "modernc.org/sqlite"
 )
 
 func TestPostCRUD(t *testing.T) {
@@ -20,13 +22,13 @@ func TestPostCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &server{db}
+	s := New(db)
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/posts", s.create)
-	mux.HandleFunc("GET /api/posts", s.list)
-	mux.HandleFunc("GET /api/posts/{id}", s.get)
-	mux.HandleFunc("PUT /api/posts/{id}", s.update)
-	mux.HandleFunc("DELETE /api/posts/{id}", s.delete)
+	mux.HandleFunc("POST /api/posts", s.Create)
+	mux.HandleFunc("GET /api/posts", s.List)
+	mux.HandleFunc("GET /api/posts/{id}", s.Get)
+	mux.HandleFunc("PUT /api/posts/{id}", s.Update)
+	mux.HandleFunc("DELETE /api/posts/{id}", s.Delete)
 	call := func(method, path, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		w := httptest.NewRecorder()
