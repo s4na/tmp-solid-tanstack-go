@@ -2,6 +2,7 @@ import { Show } from "solid-js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { Link, useNavigate, useParams } from "@tanstack/solid-router";
 import { request } from "../../lib/http";
+import { Comments } from "../comments/Comments";
 import { useSession } from "../auth/session";
 import { formatDate } from "./format";
 import type { Post } from "./types";
@@ -63,6 +64,7 @@ export function Detail() {
               <p class="error">{remove.error?.message}</p>
             </Show>
             <div class="article-body">{item().body}</div>
+            <Comments postId={String(item().id)} />
           </>
         )}
       </Show>

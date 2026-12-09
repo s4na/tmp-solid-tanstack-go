@@ -1,0 +1,46 @@
+.comments {
+  min-height: 0;
+  margin: 64px 0 0;
+  border-top: 1px solid #d4d4d4;
+  padding-top: 32px;
+}
+.comments h2 {
+  font-size: 18px;
+  margin: 0 0 24px;
+}
+.comments-empty {
+  color: #666;
+  font-size: 14px;
+}
+.comment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.comment-list li {
+  padding: 20px 0;
+  border-bottom: 1px solid #e5e5e5;
+}
+.comment-meta {
+  color: #666;
+  font-size: 12px;
+}
+.comment-meta span {
+  margin: 0 5px;
+}
+.comment-list p {
+  margin: 10px 0 0;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.comment-form {
+  margin-top: 24px;
+}
+.comment-error button {
+  border: 0;
+  padding: 0;
+  background: none;
+  text-decoration: underline;
+  cursor: pointer;
+}
