@@ -122,6 +122,7 @@ function CommentList(props: { postId: string }) {
             id="comment-body"
             rows="3"
             maxlength="2000"
+            disabled={saving()}
             value={body()}
             onInput={(e) => setBody(e.currentTarget.value)}
             placeholder="コメントを書く"
