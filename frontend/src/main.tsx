@@ -1,5 +1,5 @@
 import { createSignal, For, Show } from "solid-js";
-import { render } from "@solidjs/web";
+import { render, type JSX } from "@solidjs/web";
 import {
   QueryClient,
   QueryClientProvider,
@@ -42,16 +42,51 @@ const formatDate = (date: string) =>
     month: "short",
     day: "numeric",
   }).format(new Date(date));
+function useSession() {
+  return useQuery(() => ({
+    queryKey: ["session"],
+    queryFn: () => request<{ authenticated: boolean }>("/api/auth/session"),
+    retry: false,
+  }));
+}
 function Layout() {
+  const session = useSession();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const logout = useMutation(() => ({
+    mutationFn: () => request<void>("/api/auth/logout", { method: "POST" }),
+    onSuccess: () => {
+      queryClient.setQueryData(["session"], { authenticated: false });
+      void navigate({ to: "/posts" });
+    },
+  }));
   return (
     <main>
       <header>
         <Link to="/posts" class="brand">
           NOTE<span> / a small blog</span>
         </Link>
-        <Link to="/posts/new" class="header-link">
-          記事を書く <span>↗</span>
-        </Link>
+        <nav class="header-actions">
+          <Show
+            when={session.data?.authenticated}
+            fallback={
+              <Link to="/login" class="header-link">
+                管理者ログイン
+              </Link>
+            }
+          >
+            <Link to="/posts/new" class="header-link">
+              記事を書く ↗
+            </Link>
+            <button
+              class="header-link logout"
+              disabled={logout.isPending}
+              onClick={() => logout.mutate()}
+            >
+              ログアウト
+            </button>
+          </Show>
+        </nav>
       </header>
       <Outlet />
       <footer>
@@ -61,6 +96,7 @@ function Layout() {
   );
 }
 function Posts() {
+  const session = useSession();
   const posts = useQuery(() => ({
     queryKey: ["posts"],
     queryFn: () => request<Post[]>("/api/posts"),
@@ -92,7 +128,9 @@ function Posts() {
       <Show when={posts.data?.length === 0}>
         <div class="empty">
           <p>まだ記事はありません。</p>
-          <Link to="/posts/new">最初の記事を書く ↗</Link>
+          <Show when={session.data?.authenticated}>
+            <Link to="/posts/new">最初の記事を書く ↗</Link>
+          </Show>
         </div>
       </Show>
       <div class="posts">
@@ -119,6 +157,7 @@ function Posts() {
   );
 }
 function Detail() {
+  const session = useSession();
   const params = detailRoute.useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -153,21 +192,23 @@ function Detail() {
               {String(item().id).padStart(2, "0")}
             </div>
             <h1 class="detail-title">{item().title}</h1>
-            <div class="detail-actions">
-              <Link to="/posts/$id/edit" params={{ id: String(item().id) }}>
-                編集する ↗
-              </Link>
-              <button
-                class="delete"
-                disabled={remove.isPending}
-                onClick={() => {
-                  if (window.confirm("この記事を削除しますか？"))
-                    remove.mutate(String(item().id));
-                }}
-              >
-                削除する
-              </button>
-            </div>
+            <Show when={session.data?.authenticated}>
+              <div class="detail-actions">
+                <Link to="/posts/$id/edit" params={{ id: String(item().id) }}>
+                  編集する ↗
+                </Link>
+                <button
+                  class="delete"
+                  disabled={remove.isPending}
+                  onClick={() => {
+                    if (window.confirm("この記事を削除しますか？"))
+                      remove.mutate(String(item().id));
+                  }}
+                >
+                  削除する
+                </button>
+              </div>
+            </Show>
             <Show when={remove.isError}>
               <p class="error">{remove.error?.message}</p>
             </Show>
@@ -242,10 +283,102 @@ function Editor(props: { post?: Post }) {
     </section>
   );
 }
+function AdminOnly(props: { children: JSX.Element }) {
+  const session = useSession();
+  return (
+    <Show when={!session.isPending} fallback={<section>読み込み中…</section>}>
+      <Show
+        when={session.data?.authenticated}
+        fallback={
+          <section>
+            <h1>管理者ログイン</h1>
+            <p class="subtitle">記事を管理するにはログインしてください。</p>
+            <Link to="/login" class="back">
+              ログインへ →
+            </Link>
+          </section>
+        }
+      >
+        {props.children}
+      </Show>
+    </Show>
+  );
+}
+function Login() {
+  const [id, setId] = createSignal("");
+  const [password, setPassword] = createSignal("");
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const login = useMutation(() => ({
+    mutationFn: (credentials: { id: string; password: string }) =>
+      request<{ authenticated: boolean }>("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify(credentials),
+      }),
+    onSuccess: () => {
+      setPassword("");
+      queryClient.setQueryData(["session"], { authenticated: true });
+      void navigate({ to: "/posts" });
+    },
+  }));
+  return (
+    <section>
+      <div class="eyebrow">ADMIN</div>
+      <h1>管理者ログイン</h1>
+      <p class="subtitle">記事の作成・編集にはログインが必要です。</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          login.mutate({ id: id(), password: password() });
+        }}
+      >
+        <label for="admin-id">ID</label>
+        <input
+          id="admin-id"
+          autocomplete="username"
+          value={id()}
+          onInput={(e) => setId(e.currentTarget.value)}
+          required
+        />
+        <label for="admin-password">パスワード</label>
+        <input
+          id="admin-password"
+          type="password"
+          autocomplete="current-password"
+          value={password()}
+          onInput={(e) => setPassword(e.currentTarget.value)}
+          required
+        />
+        <Show when={login.isError}>
+          <p class="error">
+            ログインできませんでした。ID とパスワードを確認してください。
+          </p>
+        </Show>
+        <button
+          class="primary"
+          disabled={login.isPending || !id() || !password()}
+        >
+          {login.isPending ? "ログイン中…" : "ログイン"}
+        </button>
+      </form>
+    </section>
+  );
+}
 function NewPost() {
-  return <Editor />;
+  return (
+    <AdminOnly>
+      <Editor />
+    </AdminOnly>
+  );
 }
 function EditPost() {
+  return (
+    <AdminOnly>
+      <EditPostContent />
+    </AdminOnly>
+  );
+}
+function EditPostContent() {
   const params = editRoute.useParams();
   const post = useQuery(() => ({
     queryKey: ["posts", params().id],
@@ -289,6 +422,11 @@ const editRoute = createRoute({
   path: "/posts/$id/edit",
   component: EditPost,
 });
+const loginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/login",
+  component: Login,
+});
 const router = createRouter({
   routeTree: rootRoute.addChildren([
     indexRoute,
@@ -296,6 +434,7 @@ const router = createRouter({
     newRoute,
     detailRoute,
     editRoute,
+    loginRoute,
   ]),
 });
 declare module "@tanstack/solid-router" {

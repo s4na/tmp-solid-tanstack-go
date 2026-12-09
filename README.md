@@ -1,6 +1,6 @@
 # Solid × TanStack × Go ブログ
 
-Solid 2、TanStack Router / Query、Go と SQLite を試す小さなブログです。記事の一覧・詳細・作成・編集・削除ができます。本文はプレーンテキストです。
+Solid 2、TanStack Router / Query、Go と SQLite を試す小さなブログです。記事の一覧・詳細・作成・編集・削除ができます。本文はプレーンテキストです。記事の閲覧は公開され、作成・編集・削除には管理者ログインが必要です。
 
 ## 起動
 
@@ -14,6 +14,8 @@ mise install go node
 
 ```sh
 cd backend
+export BLOG_ADMIN_ID="管理者ID"
+export BLOG_ADMIN_PASSWORD="十分に長いパスワード"
 mise exec -- go run ./cmd/server
 ```
 
@@ -24,7 +26,7 @@ mise exec -- safe-chain npm ci
 mise exec -- safe-chain npm run dev
 ```
 
-表示された Vite の URL を開いてください。`/posts` が一覧、`/posts/new` が作成、`/posts/:id` が詳細、`/posts/:id/edit` が編集です。`/api` は Vite が `127.0.0.1:8080` の Go API に転送します。データは `backend/blog.db` に保存されます。API のアドレスは `ADDR`、DB パスは `BLOG_DB_PATH` で変更できます。`ADDR` を変更した場合は Vite のプロキシも変更してください。
+表示された Vite の URL を開いてください。`/posts` が一覧、`/posts/new` が作成、`/posts/:id` が詳細、`/posts/:id/edit` が編集です。`/login` から環境変数で設定した管理者 ID とパスワードでログインします。未設定の場合、ログインと記事の変更はできません。セッションはサーバーのメモリに保存され、再起動で失効します。公開環境では HTTPS を使い、`BLOG_COOKIE_SECURE=true` を設定してください。`/api` は Vite が `127.0.0.1:8080` の Go API に転送します。データは `backend/blog.db` に保存されます。API のアドレスは `ADDR`、DB パスは `BLOG_DB_PATH` で変更できます。`ADDR` を変更した場合は Vite のプロキシも変更してください。
 
 ## 確認
 

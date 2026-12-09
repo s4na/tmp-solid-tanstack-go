@@ -186,11 +186,15 @@ func main() {
 	}
 	s := &server{db}
 	mux := http.NewServeMux()
+	auth := newAuth(os.Getenv("BLOG_ADMIN_ID"), os.Getenv("BLOG_ADMIN_PASSWORD"), os.Getenv("BLOG_COOKIE_SECURE") == "true")
+	mux.HandleFunc("POST /api/auth/login", auth.login)
+	mux.HandleFunc("GET /api/auth/session", auth.status)
+	mux.HandleFunc("POST /api/auth/logout", auth.logout)
 	mux.HandleFunc("GET /api/posts", s.list)
-	mux.HandleFunc("POST /api/posts", s.create)
+	mux.HandleFunc("POST /api/posts", auth.require(s.create))
 	mux.HandleFunc("GET /api/posts/{id}", s.get)
-	mux.HandleFunc("PUT /api/posts/{id}", s.update)
-	mux.HandleFunc("DELETE /api/posts/{id}", s.delete)
+	mux.HandleFunc("PUT /api/posts/{id}", auth.require(s.update))
+	mux.HandleFunc("DELETE /api/posts/{id}", auth.require(s.delete))
 	addr := os.Getenv("ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8080"
