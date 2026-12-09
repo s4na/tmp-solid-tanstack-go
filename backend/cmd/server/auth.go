@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -24,11 +25,11 @@ type auth struct {
 	enabled      bool
 	secure       bool
 	sessions     map[string]time.Time
-	attempts     []time.Time
+	attempts     map[string][]time.Time
 }
 
 func newAuth(id, password string, secure bool) *auth {
-	return &auth{idHash: sha256.Sum256([]byte(id)), passwordHash: sha256.Sum256([]byte(password)), enabled: id != "" && password != "", secure: secure, sessions: make(map[string]time.Time)}
+	return &auth{idHash: sha256.Sum256([]byte(id)), passwordHash: sha256.Sum256([]byte(password)), enabled: id != "" && password != "", secure: secure, sessions: make(map[string]time.Time), attempts: make(map[string][]time.Time)}
 }
 func (a *auth) authorized(r *http.Request) bool {
 	cookie, err := r.Cookie(sessionCookie)
@@ -81,21 +82,30 @@ func (a *auth) login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid JSON", 400)
 		return
 	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
 	a.mu.Lock()
 	now := time.Now()
-	recent := a.attempts[:0]
-	for _, t := range a.attempts {
+	for key, times := range a.attempts {
+		if len(times) == 0 || now.Sub(times[len(times)-1]) >= time.Minute {
+			delete(a.attempts, key)
+		}
+	}
+	times := a.attempts[host]
+	recent := times[:0]
+	for _, t := range times {
 		if now.Sub(t) < time.Minute {
 			recent = append(recent, t)
 		}
 	}
-	a.attempts = recent
-	if len(a.attempts) >= 10 {
+	if len(recent) >= 10 || (len(recent) == 0 && len(a.attempts) >= 10000) {
 		a.mu.Unlock()
 		http.Error(w, "too many login attempts", http.StatusTooManyRequests)
 		return
 	}
-	a.attempts = append(a.attempts, now)
+	a.attempts[host] = append(recent, now)
 	a.mu.Unlock()
 	idHash := sha256.Sum256([]byte(v.ID))
 	passwordHash := sha256.Sum256([]byte(v.Password))

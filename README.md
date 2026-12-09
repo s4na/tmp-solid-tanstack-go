@@ -26,7 +26,7 @@ mise exec -- safe-chain npm ci
 mise exec -- safe-chain npm run dev
 ```
 
-表示された Vite の URL を開いてください。`/posts` が一覧、`/posts/new` が作成、`/posts/:id` が詳細、`/posts/:id/edit` が編集です。`/login` から環境変数で設定した管理者 ID とパスワードでログインします。未設定の場合、ログインと記事の変更はできません。セッションはサーバーのメモリに保存され、再起動で失効します。公開環境では HTTPS を使い、`BLOG_COOKIE_SECURE=true` を設定してください。`/api` は Vite が `127.0.0.1:8080` の Go API に転送します。データは `backend/blog.db` に保存されます。API のアドレスは `ADDR`、DB パスは `BLOG_DB_PATH` で変更できます。`ADDR` を変更した場合は Vite のプロキシも変更してください。
+表示された Vite の URL を開いてください。`/posts` が一覧、`/posts/new` が作成、`/posts/:id` が詳細、`/posts/:id/edit` が編集です。`/login` から環境変数で設定した管理者 ID とパスワードでログインします。未設定の場合、ログインと記事の変更はできません。セッションはサーバーのメモリに保存され、再起動で失効します。ログイン試行は接続元 IP ごとに 1 分間に 10 回までです。`X-Forwarded-For` は信用しないため、リバースプロキシ経由では接続元がプロキシの IP になり、制限が共有されます。公開環境では HTTPS を使い、`BLOG_COOKIE_SECURE=true` を設定してください。`/api` は Vite が `127.0.0.1:8080` の Go API に転送します。データは `backend/blog.db` に保存されます。API のアドレスは `ADDR`、DB パスは `BLOG_DB_PATH` で変更できます。`ADDR` を変更した場合は Vite のプロキシも変更してください。
 
 ## 確認
 

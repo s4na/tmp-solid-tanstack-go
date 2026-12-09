@@ -88,4 +88,12 @@ func TestLoginRateLimit(t *testing.T) {
 			t.Fatalf("attempt %d: %d", i, w.Code)
 		}
 	}
+	r := httptest.NewRequest("POST", "/login", strings.NewReader(`{"id":"admin","password":"password"}`))
+	r.RemoteAddr = "192.0.2.99:1234"
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	a.login(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("other client login: %d", w.Code)
+	}
 }
