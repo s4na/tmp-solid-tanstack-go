@@ -34,10 +34,11 @@ mise exec -- safe-chain npm run dev
 cd backend && mise exec -- go vet ./... && mise exec -- go test ./...
 cd ../frontend && mise exec -- safe-chain npm run lint
 mise exec -- safe-chain npm run format:check
+mise exec -- safe-chain npm test
 mise exec -- safe-chain npm run build
 ```
 
-`gofmt -w backend` と `cd frontend && mise exec -- safe-chain npm run format` で整形できます。GitHub Actions でも Go の format・vet・テストとフロントエンドの lint・format・ビルドを実行します。
+`gofmt -w backend` と `cd frontend && mise exec -- safe-chain npm run format` で整形できます。GitHub Actions でも Go の format・vet・テストとフロントエンドの lint・format・Vitest・ビルドを実行します。
 
 依存関係の更新方針は [AGENTS.md](AGENTS.md) を参照してください。TanStack の Solid 2 対応版は RC です。
 
